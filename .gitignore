@@ -1,0 +1,26 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+**/.venv/
+**/venv/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Node
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+registry-frontend/vite.config.js
+registry-frontend/vite.config.d.ts
+
+# Local data and generated files
+registry-backend/db.sqlite3
+registry-backend/media/*
+!registry-backend/media/.gitkeep
+registry-backend/staticfiles/*
+!registry-backend/staticfiles/.gitkeep
+.DS_Store

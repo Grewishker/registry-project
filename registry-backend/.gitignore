@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+db.sqlite3
+/media/*
+!/media/.gitkeep
+/staticfiles/*
+!/staticfiles/.gitkeep
+.venv/
+venv/
+*.egg-info/
+.DS_Store
