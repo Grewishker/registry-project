@@ -119,6 +119,13 @@ export default function CorrespondenceDetailPage() {
   const [pdfScale, setPdfScale] = useState(1);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
+  const [printSettings, setPrintSettings] = useState({
+    marginX: 48,
+    marginY: 48,
+    paddingX: 24,
+    paddingY: 24,
+  });
+
   const load = async () => {
     setLoading(true);
     try {
@@ -233,7 +240,7 @@ export default function CorrespondenceDetailPage() {
     return (
       <div className="h-[calc(100vh-4rem)] flex gap-5 p-4 sm:p-6">
         <div className="flex-1 rounded-2xl bg-stone-100 animate-pulse" />
-        <div className="w-96 hidden lg:block rounded-2xl bg-stone-100 animate-pulse" />
+        <div className="hidden w-96 lg:block rounded-2xl bg-stone-100 animate-pulse" />
       </div>
     );
   }
@@ -258,8 +265,8 @@ export default function CorrespondenceDetailPage() {
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col overflow-hidden">
       {/* ===== TOP BAR ===== */}
-      <header className="shrink-0 border-b border-gray-200 bg-white">
-        <div className="px-4 sm:px-6 py-3">
+      <header className="bg-white border-b border-gray-200 shrink-0">
+        <div className="px-4 py-3 sm:px-6">
           <div className="flex items-center gap-4">
             <Link
               to={`/files/${correspondence.file_record}`}
@@ -269,7 +276,7 @@ export default function CorrespondenceDetailPage() {
               <FaChevronLeft className="text-xs" />
             </Link>
 
-            <div className="min-w-0 flex-1">
+            <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-0.5">
                 {isIncoming ? (
                   <FaInbox className="text-[#2B2B8F] text-[11px]" />
@@ -293,17 +300,24 @@ export default function CorrespondenceDetailPage() {
                   {correspondence.file_number}
                 </Link>
               </div>
-              <h1 className="text-sm sm:text-base font-bold text-gray-900 truncate leading-tight">
+              <h1 className="text-sm font-bold leading-tight text-gray-900 truncate sm:text-base">
                 {correspondence.subject}
               </h1>
             </div>
 
-            <div className="hidden md:flex items-center gap-2 shrink-0">
-              {!isIncoming && ["PENDING", "IN_PROGRESS"].includes(correspondence.status) && (
-                <OutlineButton icon={FaEdit} size="sm" onClick={() => navigate(`/correspondence/${correspondence.id}/edit`)}>
-                  Edit letter
-                </OutlineButton>
-              )}
+            <div className="items-center hidden gap-2 md:flex shrink-0">
+              {!isIncoming &&
+                ["PENDING", "IN_PROGRESS"].includes(correspondence.status) && (
+                  <OutlineButton
+                    icon={FaEdit}
+                    size="sm"
+                    onClick={() =>
+                      navigate(`/correspondence/${correspondence.id}/edit`)
+                    }
+                  >
+                    Edit letter
+                  </OutlineButton>
+                )}
               <PriorityBadge priority={correspondence.priority} />
               <StatusBadge status={correspondence.status} />
               {correspondence.is_overdue && <OverdueBadge />}
@@ -313,13 +327,13 @@ export default function CorrespondenceDetailPage() {
       </header>
 
       {/* ===== MAIN WORKSPACE ===== */}
-      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+      <div className="flex flex-col flex-1 overflow-hidden lg:flex-row">
         {/* ============ LEFT: LETTER PREVIEW ============ */}
-        <main className="flex-1 flex flex-col min-h-0 border-r border-gray-200 bg-gray-100/50">
+        <main className="flex flex-col flex-1 min-h-0 border-r border-gray-200 bg-gray-100/50">
           {/* Preview toolbar */}
           <div className="shrink-0 flex items-center justify-between px-4 sm:px-5 py-2.5 bg-white border-b border-gray-200">
-            <div className="flex items-center gap-2 min-w-0">
-              <FaRegFileAlt className="text-gray-400 text-xs shrink-0" />
+            <div className="flex items-center min-w-0 gap-2">
+              <FaRegFileAlt className="text-xs text-gray-400 shrink-0" />
               <span className="text-xs font-semibold text-gray-700">
                 Letter Preview
               </span>
@@ -390,14 +404,14 @@ export default function CorrespondenceDetailPage() {
           <div className="flex-1 min-h-0 overflow-auto bg-gradient-to-b from-gray-100 to-gray-200/60">
             {selectedAttachment && canInline ? (
               isPdf ? (
-                <div className="min-h-full p-4 sm:p-8 flex flex-col items-center">
+                <div className="flex flex-col items-center min-h-full p-4 sm:p-8">
                   {pdfError ? (
                     <div className="flex flex-col items-center gap-3 p-10 text-center">
-                      <FaFilePdf className="text-red-500 text-4xl" />
+                      <FaFilePdf className="text-4xl text-red-500" />
                       <p className="text-sm font-medium text-gray-700">
                         Could not load PDF
                       </p>
-                      <p className="text-xs text-gray-500 max-w-sm">
+                      <p className="max-w-sm text-xs text-gray-500">
                         {pdfError}
                       </p>
                       <a
@@ -450,13 +464,13 @@ export default function CorrespondenceDetailPage() {
                   )}
                 </div>
               ) : (
-                <div className="min-h-full p-4 sm:p-8 flex items-start justify-center">
+                <div className="flex items-start justify-center min-h-full p-4 sm:p-8">
                   <div className="relative w-full max-w-3xl rounded-sm bg-white border border-gray-200 shadow-[0_2px_4px_rgba(0,0,0,0.04),0_12px_32px_-12px_rgba(0,0,0,0.2)] overflow-hidden">
                     <img
                       key={selectedAttachment.id}
                       src={previewUrl}
                       alt={selectedAttachment.original_filename}
-                      className="w-full h-auto block"
+                      className="block w-full h-auto"
                       onError={(e) => {
                         const el = e.currentTarget;
                         el.style.display = "none";
@@ -485,18 +499,18 @@ export default function CorrespondenceDetailPage() {
                 </div>
               )
             ) : selectedAttachment ? (
-              <div className="min-h-full flex flex-col items-center justify-center text-center p-8">
-                <div className="w-20 h-20 rounded-2xl bg-white border border-gray-200 flex items-center justify-center mb-4 shadow-sm">
+              <div className="flex flex-col items-center justify-center min-h-full p-8 text-center">
+                <div className="flex items-center justify-center w-20 h-20 mb-4 bg-white border border-gray-200 shadow-sm rounded-2xl">
                   {isPdf ? (
-                    <FaFilePdf className="text-red-500 text-3xl" />
+                    <FaFilePdf className="text-3xl text-red-500" />
                   ) : (
-                    <FaFileImage className="text-sky-500 text-3xl" />
+                    <FaFileImage className="text-3xl text-sky-500" />
                   )}
                 </div>
-                <p className="text-gray-800 font-medium">
+                <p className="font-medium text-gray-800">
                   {selectedAttachment.original_filename}
                 </p>
-                <p className="text-xs text-gray-400 mt-1 mb-4">
+                <p className="mt-1 mb-4 text-xs text-gray-400">
                   This file type can't be previewed inline.
                 </p>
                 <a
@@ -510,14 +524,58 @@ export default function CorrespondenceDetailPage() {
                 </a>
               </div>
             ) : correspondence.direction === "OUTGOING" ? (
-              <div className="min-h-full p-4 sm:p-8 flex flex-col items-center">
-                <p className="text-xs text-gray-400 mb-3 text-center max-w-sm">
+              <div className="flex flex-col items-center min-h-full p-4 sm:p-8">
+                <p className="max-w-sm mb-3 text-xs text-center text-gray-400">
                   No signed scan uploaded yet — here's how the letter will
-                  print. Attach the signed copy from the panel once it's
-                  ready.
+                  print. Attach the signed copy from the panel once it's ready.
                 </p>
+                <div className="w-full max-w-lg px-2 py-1 mb-2">
+  <div className="flex items-center gap-1 mb-1">
+    <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">Print</span>
+  </div>
+  <div className="flex items-start gap-3">
+    <div className="flex items-center gap-1">
+      <span className="text-[10px] text-gray-600 w-16 truncate">Margin X</span>
+      <input
+        type="range" min="0" max="100"
+        value={printSettings.marginX}
+        onChange={(e) => setPrintSettings(s => ({...s, marginX: Number(e.target.value)}))}
+        className="w-20 h-1 accent-blue-600"
+      />
+    </div>
+    <div className="flex items-center gap-1">
+      <span className="text-[10px] text-gray-600 w-16 truncate">Margin Y</span>
+      <input
+        type="range" min="0" max="100"
+        value={printSettings.marginY}
+        onChange={(e) => setPrintSettings(s => ({...s, marginY: Number(e.target.value)}))}
+        className="w-20 h-1 accent-blue-600"
+      />
+    </div>
+    <div className="w-px h-5 bg-gray-300" />
+    <div className="flex items-center gap-1">
+      <span className="text-[10px] text-gray-600 w-16 truncate">Padding X</span>
+      <input
+        type="range" min="0" max="50"
+        value={printSettings.paddingX}
+        onChange={(e) => setPrintSettings(s => ({...s, paddingX: Number(e.target.value)}))}
+        className="w-20 h-1 accent-blue-600"
+      />
+    </div>
+    <div className="flex items-center gap-1">
+      <span className="text-[10px] text-gray-600 w-16 truncate">Padding Y</span>
+      <input
+        type="range" min="0" max="50"
+        value={printSettings.paddingY}
+        onChange={(e) => setPrintSettings(s => ({...s, paddingY: Number(e.target.value)}))}
+        className="w-20 h-1 accent-blue-600"
+      />
+    </div>
+  </div>
+</div>
                 <LetterCanvasPreview
                   letterhead={letterhead}
+                  settings={printSettings}
                   data={{
                     letterStyle: correspondence.letter_style,
                     date:
@@ -536,14 +594,14 @@ export default function CorrespondenceDetailPage() {
                 />
               </div>
             ) : (
-              <div className="min-h-full flex flex-col items-center justify-center text-center p-8">
-                <div className="w-16 h-16 rounded-2xl bg-white border border-gray-200 flex items-center justify-center mb-4 shadow-sm">
-                  <FaRegFileAlt className="text-gray-300 text-2xl" />
+              <div className="flex flex-col items-center justify-center min-h-full p-8 text-center">
+                <div className="flex items-center justify-center w-16 h-16 mb-4 bg-white border border-gray-200 shadow-sm rounded-2xl">
+                  <FaRegFileAlt className="text-2xl text-gray-300" />
                 </div>
-                <p className="text-gray-600 font-medium">
+                <p className="font-medium text-gray-600">
                   No scanned letter attached
                 </p>
-                <p className="text-xs text-gray-400 mt-1 max-w-xs">
+                <p className="max-w-xs mt-1 text-xs text-gray-400">
                   Upload a scan in the panel to view the original document here.
                 </p>
               </div>
@@ -569,7 +627,7 @@ export default function CorrespondenceDetailPage() {
                 const done = idx < currentStepIdx;
                 const current = idx === currentStepIdx;
                 return (
-                  <div key={step} className="flex-1 flex items-center gap-1">
+                  <div key={step} className="flex items-center flex-1 gap-1">
                     <div className="flex flex-col items-center flex-1 min-w-0">
                       <div className="flex items-center w-full">
                         {idx > 0 && (
@@ -638,7 +696,7 @@ export default function CorrespondenceDetailPage() {
                 <p className="text-[9px] uppercase tracking-widest text-gray-400 font-semibold mb-0.5">
                   Due Date
                 </p>
-                <p className="text-xs font-medium text-gray-800 flex items-center gap-1 truncate">
+                <p className="flex items-center gap-1 text-xs font-medium text-gray-800 truncate">
                   <FaRegClock className="text-gray-400 text-[9px] shrink-0" />
                   <span className="truncate">
                     {correspondence.due_date || "—"}
@@ -649,7 +707,7 @@ export default function CorrespondenceDetailPage() {
                 <p className="text-[9px] uppercase tracking-widest text-gray-400 font-semibold mb-0.5">
                   Direction
                 </p>
-                <p className="text-xs font-medium text-gray-800 flex items-center gap-1 truncate">
+                <p className="flex items-center gap-1 text-xs font-medium text-gray-800 truncate">
                   <FaEnvelopeOpenText className="text-gray-400 text-[9px] shrink-0" />
                   <span className="truncate">{correspondence.direction}</span>
                 </p>
@@ -658,7 +716,7 @@ export default function CorrespondenceDetailPage() {
                 <p className="text-[9px] uppercase tracking-widest text-gray-400 font-semibold mb-0.5">
                   Assigned To
                 </p>
-                <p className="text-xs font-medium text-gray-800 flex items-center gap-1 truncate">
+                <p className="flex items-center gap-1 text-xs font-medium text-gray-800 truncate">
                   <FaUserTie className="text-gray-400 text-[9px] shrink-0" />
                   <span className="truncate">
                     {correspondence.assigned_to_name || "Unassigned"}
@@ -682,8 +740,8 @@ export default function CorrespondenceDetailPage() {
             </div>
 
             {correspondence.attachments.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50/50 px-3 py-5 text-center">
-                <FaPaperclip className="text-lg text-gray-300 mx-auto mb-1" />
+              <div className="px-3 py-5 text-center border border-gray-200 border-dashed rounded-lg bg-gray-50/50">
+                <FaPaperclip className="mx-auto mb-1 text-lg text-gray-300" />
                 <p className="text-[10px] text-gray-400">
                   No scans attached yet.
                 </p>
@@ -772,7 +830,7 @@ export default function CorrespondenceDetailPage() {
               </div>
             )}
 
-            <div className="mt-3 pt-3 border-t border-gray-100">
+            <div className="pt-3 mt-3 border-t border-gray-100">
               <label className="flex items-center gap-2 text-xs text-[#2B2B8F] cursor-pointer hover:underline">
                 <FaCloudUploadAlt className="shrink-0" />
                 <span className="truncate">
@@ -804,7 +862,7 @@ export default function CorrespondenceDetailPage() {
               <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2">
                 Notes
               </p>
-              <p className="text-xs text-gray-700 whitespace-pre-wrap leading-6">
+              <p className="text-xs leading-6 text-gray-700 whitespace-pre-wrap">
                 {correspondence.description}
               </p>
             </div>
@@ -814,7 +872,7 @@ export default function CorrespondenceDetailPage() {
           <div className="px-5 py-4">
             <button
               onClick={() => setHistoryOpen((v) => !v)}
-              className="w-full flex items-center justify-between mb-3"
+              className="flex items-center justify-between w-full mb-3"
             >
               <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 flex items-center gap-1.5">
                 <FaStamp className="text-gray-400 text-[10px]" />
@@ -839,9 +897,9 @@ export default function CorrespondenceDetailPage() {
               ].join(" ")}
             >
               {correspondence.status_history.length === 0 ? (
-                <div className="text-center py-5">
+                <div className="py-5 text-center">
                   <FaStamp className="text-2xl text-gray-200 mx-auto mb-1.5" />
-                  <p className="text-xs text-gray-500 font-medium">
+                  <p className="text-xs font-medium text-gray-500">
                     No minutes yet
                   </p>
                   <p className="text-[10px] text-gray-400 mt-0.5">
@@ -862,7 +920,7 @@ export default function CorrespondenceDetailPage() {
                           ].join(" ")}
                         />
                         {idx < correspondence.status_history.length - 1 && (
-                          <span className="absolute top-3 w-px h-full bg-gray-200" />
+                          <span className="absolute w-px h-full bg-gray-200 top-3" />
                         )}
                       </div>
                       <div className="flex-1 min-w-0 pb-1">
@@ -902,7 +960,7 @@ export default function CorrespondenceDetailPage() {
               onClick={() => setMinuteNoteOpen(true)}
               className="group relative flex items-center gap-2 rounded-lg bg-amber-100 border border-amber-300 pl-3 pr-3.5 py-2.5 shadow-[0_6px_20px_-6px_rgba(180,140,80,0.6)] hover:shadow-[0_10px_28px_-8px_rgba(180,140,80,0.7)] transition-all hover:-translate-y-1 rotate-[-2deg]"
             >
-              <FaThumbtack className="text-red-500 text-sm drop-shadow-sm" />
+              <FaThumbtack className="text-sm text-red-500 drop-shadow-sm" />
               <div className="text-left">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
                   Minute Sheet
@@ -920,20 +978,20 @@ export default function CorrespondenceDetailPage() {
           {minuteNoteOpen && (
             <div className="w-[calc(100vw-2rem)] sm:w-[22rem] max-w-sm rotate-[-1deg] origin-bottom-right">
               <div className="relative rounded-lg bg-amber-100 border border-amber-300 shadow-[0_20px_40px_-12px_rgba(120,80,20,0.5)]">
-                <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-10">
+                <div className="absolute z-10 -translate-x-1/2 -top-2 left-1/2">
                   <div className="w-4 h-4 rounded-full bg-red-500 shadow-[0_2px_4px_rgba(0,0,0,0.3),inset_0_-2px_2px_rgba(0,0,0,0.2),inset_0_2px_2px_rgba(255,255,255,0.4)]" />
                 </div>
 
                 <div className="flex items-center justify-between px-4 pt-4 pb-2 border-b border-amber-300/60">
                   <div className="flex items-center gap-2">
-                    <FaStamp className="text-amber-700 text-xs" />
+                    <FaStamp className="text-xs text-amber-700" />
                     <p className="text-[10px] font-bold uppercase tracking-widest text-amber-800">
                       Minute Sheet
                     </p>
                   </div>
                   <button
                     onClick={() => setMinuteNoteOpen(false)}
-                    className="p-1 rounded text-amber-700 hover:bg-amber-200/60 transition-colors"
+                    className="p-1 transition-colors rounded text-amber-700 hover:bg-amber-200/60"
                     aria-label="Close"
                   >
                     <FaTimes className="text-[10px]" />
@@ -942,7 +1000,7 @@ export default function CorrespondenceDetailPage() {
 
                 <div className="p-4 space-y-3 max-h-[65vh] overflow-y-auto">
                   {correspondence.status_history.length > 0 && (
-                    <div className="space-y-2 pb-3 border-b border-dashed border-amber-300/60">
+                    <div className="pb-3 space-y-2 border-b border-dashed border-amber-300/60">
                       <p className="text-[9px] font-semibold uppercase tracking-widest text-amber-700/80">
                         Recent Activity
                       </p>
