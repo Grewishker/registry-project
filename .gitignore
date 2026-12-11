@@ -29,3 +29,5 @@ registry-backend/media/*
 registry-backend/staticfiles/*
 !registry-backend/staticfiles/.gitkeep
 .DS_Store
+.vercel
+.env*

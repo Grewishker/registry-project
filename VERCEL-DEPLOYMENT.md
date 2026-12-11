@@ -72,13 +72,17 @@ cd registry-backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-vercel link
-vercel env pull .env.local
+npx vercel@latest link
+npx vercel@latest env pull .env.local
 python manage.py migrate
 python manage.py seed_rbac
 python manage.py seed_departments --code REG --name "Registry Office"
 python manage.py createsuperuser
 ```
+
+The Vercel CLI runs via Node.js/npm, not the Python virtual environment.
+`npx` downloads and runs it without requiring a global install. When
+prompted, select the Vercel team and backend project.
 
 Keep `.env.local` private; it is ignored by Git. Run `migrate` again after
 deploying future model changes. Never run demo seeding commands against

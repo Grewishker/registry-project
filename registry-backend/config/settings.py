@@ -131,17 +131,24 @@ USE_TZ = True
 # ─────────────────────────────────────────────────────────────────────
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
 MEDIA_URL = env("MEDIA_URL", default="/media/")
 MEDIA_ROOT = BASE_DIR / "media"
 
 VERCEL_BLOB_STORAGE = env.bool("VERCEL_BLOB_STORAGE", default=False)
-if VERCEL_BLOB_STORAGE:
-    STORAGES = {
-        "default": {"BACKEND": "config.storage.VercelBlobStorage"},
-        "staticfiles": {"BACKEND": STATICFILES_STORAGE},
-    }
+
+STORAGES = {
+    "default": {
+        "BACKEND": (
+            "config.storage.VercelBlobStorage"
+            if VERCEL_BLOB_STORAGE
+            else "django.core.files.storage.FileSystemStorage"
+        ),
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 # File upload limits — scans/photos of letters
 DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024  # 25 MB
