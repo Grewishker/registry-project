@@ -19,6 +19,10 @@ registry-project/
 Read `DESIGN-DOCUMENTATION.md` first if you want the "why" behind the
 structure before diving into either README's setup steps.
 
+For the recommended hosted setup (Vercel + Neon + private Vercel Blob),
+follow [VERCEL-DEPLOYMENT.md](./VERCEL-DEPLOYMENT.md). The earlier
+[LAN deployment](./LAN-DEPLOYMENT.md) remains available as an alternative.
+
 ## Quick start (both halves, local dev)
 
 **1. Backend:**
@@ -55,25 +59,19 @@ Office" department (rename it, or add more departments, anytime).
 | 1b | The real work — filing, correspondence, letter templates | ✅ Complete |
 | 1c | Platform plumbing — audit log, notifications | ✅ Complete |
 | 2 | React frontend — every page listed in `registry-frontend/README.md` | ✅ Complete |
-| 3 | Production deployment polish (S3 media, Render config, holiday-aware SLA, OCR, printable QR labels) | Not started — flagged as future work in both READMEs, by design |
+| 3 | Shared hosting on Vercel with Neon and private Blob storage | Deployment setup documented; account provisioning still required |
+| 4 | Holiday-aware SLA, OCR, printable QR labels | Future work |
 
-## Important: this was built without live execution
+## Local validation
 
-Neither half of this project could be installed/run in the sandbox that
-built it — no internet access to `pip install` or `npm install`. The code
-was written directly, syntax-checked (every Python file compiles cleanly;
-the full TypeScript source passed an offline compiler check with no
-structural errors), but **has not been run end-to-end**. Please work
-through the Quick Start above and report back anything that breaks —
-that's the natural next step, and fixing real issues you hit will be
-faster and more useful than any more static checking I can do without
-network access.
+The deployment configuration has not been tested against live Vercel,
+Neon, or Blob accounts. Follow the Vercel guide to create those hosted
+resources and run the first database migration.
 
 ## Where to go next
 
 - Replace the 4 demo letter templates with your office's real ones
   (Templates page, or `apps/letter_templates/management/commands/seed_templates.py`)
 - Add your real departments if this grows beyond one office
-- When you're ready for Phase 3 items (OCR, QR labels, S3 media), just
-  ask — the architecture already reserves space for all three so they're
-  additive, not restructuring work
+- When you're ready for OCR or printable QR labels, those remain
+  independent future additions.

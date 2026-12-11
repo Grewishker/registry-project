@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.conf import settings
 
 from .models import Attachment, Correspondence, StatusHistory, Tag
 
@@ -7,6 +8,8 @@ class AttachmentInline(admin.TabularInline):
     model = Attachment
     extra = 0
     readonly_fields = ["version_number", "uploaded_by", "uploaded_at", "size_bytes"]
+    if settings.VERCEL_BLOB_STORAGE:
+        exclude = ["file", "thumbnail"]
 
 
 class StatusHistoryInline(admin.TabularInline):

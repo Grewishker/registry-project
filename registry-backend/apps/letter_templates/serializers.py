@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from django.urls import reverse
 
 from .models import Letterhead, LetterTemplate
 
@@ -40,8 +41,24 @@ class RenderTemplateSerializer(serializers.Serializer):
 
 class LetterheadSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(source="department.name", read_only=True, default=None)
+    header_image = serializers.SerializerMethodField()
+    footer_image = serializers.SerializerMethodField()
 
     class Meta:
         model = Letterhead
         fields = ["id", "name", "department", "department_name", "header_image", "footer_image", "created_at"]
         read_only_fields = ["id", "created_at"]
+
+    def _image_url(self, instance, variant):
+        if not getattr(instance, f"{variant}_image"):
+            return None
+        request = self.context.get("request")
+        url = reverse("letterhead-image", kwargs={"pk": instance.pk})
+        url = f"{url}?variant={variant}"
+        return request.build_absolute_uri(url) if request else url
+
+    def get_header_image(self, instance):
+        return self._image_url(instance, "header")
+
+    def get_footer_image(self, instance):
+        return self._image_url(instance, "footer")

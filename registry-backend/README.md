@@ -115,7 +115,21 @@ Management, etc.) plug in later — they'll depend on `accounts`, `rbac`, and
 `departments` too, and never need to touch `filing`/`correspondence` at
 all.
 
-## 6. Deploying to Render (when ready)
+## 6. Deploying to Vercel
+
+For the hosted setup, set the Vercel project Root Directory to
+`registry-backend`, configure Neon and private Vercel Blob environment
+variables, then follow the repository's
+[Vercel deployment guide](../VERCEL-DEPLOYMENT.md) to initialize the
+database and create the first administrator.
+
+Vercel selects the project's ASGI entry point (`config/asgi.py`) because
+both ASGI and WSGI applications are configured. Vercel Functions do not
+have durable local media storage. Set `VERCEL_BLOB_STORAGE=True` for
+deployed environments; keep the default filesystem storage for local
+development.
+
+## 7. Other hosting options
 
 - Web service: `gunicorn config.wsgi` , build command
   `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`
@@ -127,10 +141,5 @@ all.
   Cloudinary before this holds real, permanent office records (see the
   design doc §11).
 
-## 7. A note on this delivery
-
-This code was written directly (not executed/tested in a live Django
-environment, since this build environment has no internet access to
-install Django). It follows standard, well-tested Django/DRF patterns —
-please run `migrate` and click through the endpoints above, and flag
-anything that errors so it gets fixed immediately.
+Render remains an option, but its storage setup is not covered by the
+Vercel deployment guide.

@@ -1,8 +1,18 @@
+import mimetypes
+import os
+import uuid
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.core import signing
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import permissions, viewsets
+from rest_framework import permissions, serializers, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
+from vercel.blob import sync as blob
 
 from apps.departments.models import Department
 from apps.filing.models import FileRecord
@@ -15,6 +25,45 @@ from .serializers import (
     CorrespondenceSerializer,
     TagSerializer,
 )
+
+UPLOAD_GRANT_SALT = "registry-attachment-upload"
+UPLOAD_GRANT_MAX_AGE = 3600
+ATTACHMENT_MIME_TYPES = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".tif": "image/tiff",
+    ".tiff": "image/tiff",
+}
+
+
+class AttachmentUploadAuthorizationSerializer(serializers.Serializer):
+    correspondence = serializers.UUIDField()
+    original_filename = serializers.CharField(max_length=255, allow_blank=False)
+    size_bytes = serializers.IntegerField(min_value=1)
+
+
+class UploadGrantSerializer(serializers.Serializer):
+    grant = serializers.CharField()
+    pathname = serializers.CharField()
+
+
+def _validated_upload_grant(data):
+    serializer = UploadGrantSerializer(data=data)
+    serializer.is_valid(raise_exception=True)
+    try:
+        claims = signing.loads(
+            serializer.validated_data["grant"],
+            salt=UPLOAD_GRANT_SALT,
+            max_age=UPLOAD_GRANT_MAX_AGE,
+        )
+    except signing.BadSignature as exc:
+        raise ValidationError({"grant": "Upload authorization is invalid or expired."}) from exc
+
+    if claims.get("upload_path") != serializer.validated_data["pathname"]:
+        raise ValidationError({"pathname": "Path does not match the upload authorization."})
+    return claims
 
 
 class CorrespondenceViewSet(viewsets.ModelViewSet):
@@ -176,17 +225,172 @@ class AttachmentViewSet(viewsets.ModelViewSet):
         return None
 
     def get_permissions(self):
-        if self.action in ("create", "combine_images", "destroy"):
+        if self.action in ("create", "authorize_upload", "combine_images", "destroy"):
             return [permissions.IsAuthenticated(), HasPermissionCode()]
+        if self.action in ("validate_upload", "complete_upload"):
+            return [permissions.AllowAny()]
         return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
         user = self.request.user
-        qs = Attachment.objects.select_related("correspondence", "uploaded_by")
+        qs = Attachment.objects.select_related(
+            "correspondence__file_record__department", "uploaded_by"
+        )
         if user.is_superuser:
             return qs
-        dept_ids = set(user.department_roles.values_list("department_id", flat=True))
-        return qs.filter(correspondence__file_record__department_id__in=dept_ids)
+        if has_permission_code(user, "file.view_all_department"):
+            dept_ids = set(user.department_roles.values_list("department_id", flat=True))
+            qs = qs.filter(correspondence__file_record__department_id__in=dept_ids)
+        else:
+            qs = qs.filter(correspondence__assigned_to=user)
+
+        if not has_permission_code(user, "file.view_confidential"):
+            qs = qs.exclude(correspondence__file_record__is_confidential=True)
+        return qs
+
+    def _get_upload_correspondence(self, request, correspondence_id):
+        correspondence = get_object_or_404(
+            Correspondence.objects.select_related("file_record__department"),
+            pk=correspondence_id,
+        )
+        department = correspondence.file_record.department
+        user = request.user
+
+        if not has_permission_code(user, "correspondence.create_incoming", department):
+            raise NotFound()
+
+        viewable_departments = set(user.department_roles.values_list("department_id", flat=True))
+        can_view = (
+            user.is_superuser
+            or correspondence.assigned_to_id == user.id
+            or (
+                has_permission_code(user, "file.view_all_department")
+                and department.id in viewable_departments
+            )
+        )
+        if not can_view:
+            raise NotFound()
+        if (
+            correspondence.file_record.is_confidential
+            and not has_permission_code(user, "file.view_confidential")
+        ):
+            raise NotFound()
+        return correspondence
+
+    @action(detail=False, methods=["post"])
+    def authorize_upload(self, request):
+        serializer = AttachmentUploadAuthorizationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        correspondence = self._get_upload_correspondence(request, data["correspondence"])
+
+        original_filename = data["original_filename"].replace("\\", "/").rsplit("/", 1)[-1]
+        extension = os.path.splitext(original_filename)[1].lower()
+        if extension not in settings.ALLOWED_ATTACHMENT_EXTENSIONS:
+            raise ValidationError({"original_filename": "This file type is not allowed."})
+        if data["size_bytes"] > settings.MAX_ATTACHMENT_SIZE_BYTES:
+            raise ValidationError({"size_bytes": "Attachment exceeds the 25 MB limit."})
+        if not original_filename:
+            raise ValidationError({"original_filename": "A filename is required."})
+
+        upload_path = (
+            f"attachments/{correspondence.pk}/{uuid.uuid4().hex}{extension}"
+        )
+        claims = {
+            "correspondence": str(correspondence.pk),
+            "uploaded_by": str(request.user.pk),
+            "original_filename": original_filename,
+            "mime_type": ATTACHMENT_MIME_TYPES[extension],
+            "size_bytes": data["size_bytes"],
+            "upload_path": upload_path,
+        }
+        grant = signing.dumps(claims, salt=UPLOAD_GRANT_SALT)
+        return Response({
+            "grant": grant,
+            "pathname": upload_path,
+            "content_type": claims["mime_type"],
+            "max_size_bytes": settings.MAX_ATTACHMENT_SIZE_BYTES,
+        })
+
+    @action(detail=False, methods=["post"])
+    def validate_upload(self, request):
+        claims = _validated_upload_grant(request.data)
+        return Response({
+            "content_type": claims["mime_type"],
+            "size_bytes": claims["size_bytes"],
+        })
+
+    @action(detail=False, methods=["post"])
+    def complete_upload(self, request):
+        claims = _validated_upload_grant(request.data)
+        upload_path = claims["upload_path"]
+        existing_attachment = Attachment.objects.filter(file=upload_path).first()
+        if existing_attachment:
+            return Response(
+                self.get_serializer(existing_attachment).data,
+                status=status.HTTP_200_OK,
+            )
+
+        try:
+            uploaded_blob = blob.head_blob(upload_path)
+        except blob.BlobNotFoundError as exc:
+            raise ValidationError({"pathname": "Uploaded file was not found."}) from exc
+
+        if (
+            uploaded_blob.size != claims["size_bytes"]
+            or uploaded_blob.content_type != claims["mime_type"]
+        ):
+            raise ValidationError({"pathname": "Uploaded file metadata does not match its authorization."})
+
+        correspondence = get_object_or_404(Correspondence, pk=claims["correspondence"])
+        existing = Attachment.objects.filter(correspondence=correspondence)
+        last = existing.order_by("-version_number").first()
+        extension = os.path.splitext(claims["original_filename"])[1].lower()
+        attachment = Attachment.objects.create(
+            correspondence=correspondence,
+            file=upload_path,
+            file_type=(
+                Attachment.FILE_TYPE_PDF
+                if extension == ".pdf"
+                else Attachment.FILE_TYPE_IMAGE
+            ),
+            original_filename=claims["original_filename"],
+            mime_type=claims["mime_type"],
+            size_bytes=uploaded_blob.size,
+            version_number=(last.version_number + 1) if last else 1,
+            is_primary=not existing.exists(),
+            uploaded_by=get_user_model().objects.filter(pk=claims["uploaded_by"]).first(),
+        )
+        return Response(
+            self.get_serializer(attachment).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["get"])
+    def download(self, request, pk=None):
+        attachment = self.get_object()
+        variant = request.query_params.get("variant", "file")
+        if variant == "file":
+            stored_file = attachment.file
+            filename = attachment.original_filename
+        elif variant == "thumbnail":
+            stored_file = attachment.thumbnail
+            filename = attachment.thumbnail.name.rsplit("/", 1)[-1] if attachment.thumbnail else ""
+        else:
+            return Response({"detail": "Unknown attachment variant."}, status=400)
+
+        if not stored_file:
+            raise Http404("Attachment file not found.")
+
+        response = FileResponse(
+            stored_file.open("rb"),
+            as_attachment=request.query_params.get("download") == "1",
+            filename=filename,
+            content_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @action(detail=False, methods=["post"])
     def combine_images(self, request):

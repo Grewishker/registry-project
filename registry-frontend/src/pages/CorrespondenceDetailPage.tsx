@@ -32,6 +32,7 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
 import { api } from "../api/axios";
+import { uploadCorrespondenceAttachment } from "../api/attachments";
 import {
   StatusBadge,
   PriorityBadge,
@@ -72,23 +73,6 @@ const STEP_LABELS: Record<string, string> = {
   ARCHIVED: "Archived",
 };
 
-function resolveFileUrl(raw: string | undefined | null): string {
-  if (!raw) return "";
-  if (/^https?:\/\//i.test(raw)) return raw;
-  if (raw.startsWith("//")) return `${window.location.protocol}${raw}`;
-
-  const base = (api.defaults.baseURL ?? "").replace(/\/api\/?$/, "");
-  if (base) {
-    try {
-      const origin = new URL(base).origin;
-      return `${origin}${raw.startsWith("/") ? raw : `/${raw}`}`;
-    } catch {
-      /* fall through */
-    }
-  }
-  return raw;
-}
-
 export default function CorrespondenceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -105,6 +89,8 @@ export default function CorrespondenceDetailPage() {
   const [selectedAttachmentId, setSelectedAttachmentId] = useState<
     number | null
   >(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [attachmentLoading, setAttachmentLoading] = useState(false);
 
   const [newStatus, setNewStatus] = useState("");
   const [comment, setComment] = useState("");
@@ -178,6 +164,61 @@ export default function CorrespondenceDetailPage() {
     );
   }, [correspondence, selectedAttachmentId]);
 
+  useEffect(() => {
+    let active = true;
+    let objectUrl = "";
+    setPreviewUrl("");
+    setPdfError(null);
+
+    if (!selectedAttachment) {
+      setAttachmentLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setAttachmentLoading(true);
+    api
+      .get(selectedAttachment.file, { responseType: "blob" })
+      .then(({ data }) => {
+        if (active) {
+          objectUrl = URL.createObjectURL(data);
+          setPreviewUrl(objectUrl);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setPdfError(
+            error instanceof Error ? error.message : "Could not load attachment.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setAttachmentLoading(false);
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedAttachment?.id, selectedAttachment?.file]);
+
+  const downloadAttachment = async (fileUrl: string, filename: string) => {
+    try {
+      const { data } = await api.get(fileUrl, { responseType: "blob" });
+      const objectUrl = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename || "attachment";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+      toast.error("Unable to download attachment.");
+    }
+  };
+
   // Reset selection whenever correspondence changes
   useEffect(() => {
     setSelectedAttachmentId(null);
@@ -220,12 +261,7 @@ export default function CorrespondenceDetailPage() {
     if (!uploadFile) return;
     setUploading(true);
     try {
-      const form = new FormData();
-      form.append("correspondence", String(id));
-      form.append("file", uploadFile);
-      await api.post("/correspondence/attachments/", form, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      await uploadCorrespondenceAttachment(String(id), uploadFile);
       toast.success("Attachment uploaded.");
       setUploadFile(null);
       load();
@@ -248,9 +284,6 @@ export default function CorrespondenceDetailPage() {
   const isIncoming = correspondence.direction === "INCOMING";
   const currentStepIdx = WORKFLOW_STEPS.indexOf(correspondence.status);
 
-  const previewUrl = selectedAttachment
-    ? resolveFileUrl(selectedAttachment.file)
-    : "";
   const fileType = selectedAttachment?.file_type?.toUpperCase();
   const isPdf = fileType === "PDF";
   const isImage =
@@ -379,17 +412,29 @@ export default function CorrespondenceDetailPage() {
               {selectedAttachment && (
                 <>
                   <a
-                    href={previewUrl}
+                    href={previewUrl || undefined}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={(event) => {
+                      if (!previewUrl) event.preventDefault();
+                    }}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2B2B8F] hover:bg-[#2B2B8F]/8 px-2.5 py-1.5 rounded-lg transition-colors"
                   >
                     <FaExternalLinkAlt className="text-[10px]" />
                     <span className="hidden sm:inline">Open in tab</span>
                   </a>
                   <a
-                    href={previewUrl}
+                    href={previewUrl || undefined}
                     download
+                    onClick={(event) => {
+                      event.preventDefault();
+                      if (selectedAttachment) {
+                        void downloadAttachment(
+                          selectedAttachment.file,
+                          selectedAttachment.original_filename,
+                        );
+                      }
+                    }}
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 px-2.5 py-1.5 rounded-lg transition-colors"
                   >
                     <FaDownload className="text-[10px]" />
@@ -414,17 +459,24 @@ export default function CorrespondenceDetailPage() {
                       <p className="max-w-sm text-xs text-gray-500">
                         {pdfError}
                       </p>
-                      <a
-                        href={previewUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 text-sm font-medium text-white bg-[#2B2B8F] hover:bg-[#2B2B8F]/90 px-4 py-2 rounded-lg transition-colors mt-1"
-                      >
-                        <FaExternalLinkAlt className="text-[10px]" />
-                        Open in new tab
-                      </a>
+                      {previewUrl && (
+                        <a
+                          href={previewUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-2 text-sm font-medium text-white bg-[#2B2B8F] hover:bg-[#2B2B8F]/90 px-4 py-2 rounded-lg transition-colors mt-1"
+                        >
+                          <FaExternalLinkAlt className="text-[10px]" />
+                          Open in new tab
+                        </a>
+                      )}
                     </div>
-                  ) : (
+                  ) : attachmentLoading ? (
+                    <div className="flex flex-col items-center gap-3 py-16">
+                      <div className="w-8 h-8 border-2 border-[#2B2B8F]/25 border-t-[#2B2B8F] rounded-full animate-spin" />
+                      <p className="text-xs text-gray-500">Loading attachment…</p>
+                    </div>
+                  ) : previewUrl ? (
                     <Document
                       key={selectedAttachment.id}
                       file={previewUrl}
@@ -461,40 +513,31 @@ export default function CorrespondenceDetailPage() {
                         </div>
                       ))}
                     </Document>
-                  )}
+                  ) : null}
                 </div>
               ) : (
                 <div className="flex items-start justify-center min-h-full p-4 sm:p-8">
                   <div className="relative w-full max-w-3xl rounded-sm bg-white border border-gray-200 shadow-[0_2px_4px_rgba(0,0,0,0.04),0_12px_32px_-12px_rgba(0,0,0,0.2)] overflow-hidden">
-                    <img
-                      key={selectedAttachment.id}
-                      src={previewUrl}
-                      alt={selectedAttachment.original_filename}
-                      className="block w-full h-auto"
-                      onError={(e) => {
-                        const el = e.currentTarget;
-                        el.style.display = "none";
-                        const parent = el.parentElement;
-                        if (
-                          parent &&
-                          !parent.querySelector("[data-fallback]")
-                        ) {
-                          const div = document.createElement("div");
-                          div.setAttribute("data-fallback", "1");
-                          div.className =
-                            "flex flex-col items-center justify-center gap-3 p-10 text-center";
-                          div.innerHTML = `
-                            <p class="text-sm font-medium text-gray-700">Preview unavailable</p>
-                            <p class="text-xs text-gray-500">The image could not be loaded. Open it directly:</p>
-                            <a href="${previewUrl}" target="_blank" rel="noreferrer"
-                               class="text-sm font-medium text-[#2B2B8F] hover:underline">
-                              Open file
-                            </a>
-                          `;
-                          parent.appendChild(div);
+                    {attachmentLoading ? (
+                      <div className="flex flex-col items-center gap-3 py-16">
+                        <div className="w-8 h-8 border-2 border-[#2B2B8F]/25 border-t-[#2B2B8F] rounded-full animate-spin" />
+                        <p className="text-xs text-gray-500">Loading attachment…</p>
+                      </div>
+                    ) : pdfError ? (
+                      <p className="p-10 text-sm text-center text-gray-500">
+                        {pdfError}
+                      </p>
+                    ) : (
+                      <img
+                        key={selectedAttachment.id}
+                        src={previewUrl}
+                        alt={selectedAttachment.original_filename}
+                        className="block w-full h-auto"
+                        onError={() =>
+                          setPdfError("The image preview could not be loaded.")
                         }
-                      }}
-                    />
+                      />
+                    )}
                   </div>
                 </div>
               )
@@ -513,15 +556,21 @@ export default function CorrespondenceDetailPage() {
                 <p className="mt-1 mb-4 text-xs text-gray-400">
                   This file type can't be previewed inline.
                 </p>
-                <a
-                  href={previewUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 text-sm font-medium text-white bg-[#2B2B8F] hover:bg-[#2B2B8F]/90 px-4 py-2 rounded-lg transition-colors"
-                >
-                  <FaExternalLinkAlt className="text-[10px]" />
-                  Open file
-                </a>
+                {attachmentLoading ? (
+                  <p className="text-xs text-gray-500">Loading attachment…</p>
+                ) : pdfError ? (
+                  <p className="text-xs text-red-600">{pdfError}</p>
+                ) : (
+                  <a
+                    href={previewUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 text-sm font-medium text-white bg-[#2B2B8F] hover:bg-[#2B2B8F]/90 px-4 py-2 rounded-lg transition-colors"
+                  >
+                    <FaExternalLinkAlt className="text-[10px]" />
+                    Open file
+                  </a>
+                )}
               </div>
             ) : correspondence.direction === "OUTGOING" ? (
               <div className="flex flex-col items-center min-h-full p-4 sm:p-8">
@@ -749,7 +798,6 @@ export default function CorrespondenceDetailPage() {
             ) : (
               <div className="space-y-1.5">
                 {correspondence.attachments.map((a) => {
-                  const href = resolveFileUrl(a.file);
                   const isActive = selectedAttachment?.id === a.id;
                   return (
                     <div
@@ -812,18 +860,18 @@ export default function CorrespondenceDetailPage() {
                       </span>
 
                       {/* Download — stop propagation so clicking it doesn't also swap the preview */}
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noreferrer"
-                        download
-                        onClick={(e) => e.stopPropagation()}
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void downloadAttachment(a.file, a.original_filename);
+                        }}
                         className="shrink-0 p-1.5 rounded-md text-gray-300 hover:text-gray-700 hover:bg-gray-100 transition-colors"
                         title="Download"
                         aria-label={`Download ${a.original_filename}`}
                       >
                         <FaDownload className="text-xs" />
-                      </a>
+                      </button>
                     </div>
                   );
                 })}

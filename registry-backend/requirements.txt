@@ -10,3 +10,4 @@ img2pdf>=0.5,<0.6
 dj-database-url>=2.2,<2.3
 gunicorn>=22.0,<23.0
 whitenoise>=6.7,<6.8
+vercel-blob>=0.5.0,<0.6

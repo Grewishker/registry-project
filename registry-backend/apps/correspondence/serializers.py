@@ -1,6 +1,7 @@
 import os
 
 from django.conf import settings
+from django.urls import reverse
 from rest_framework import serializers
 
 from .models import Attachment, Correspondence, StatusHistory, Tag
@@ -23,6 +24,8 @@ class StatusHistorySerializer(serializers.ModelSerializer):
 
 class AttachmentSerializer(serializers.ModelSerializer):
     uploaded_by_name = serializers.CharField(source="uploaded_by.full_name", read_only=True, default=None)
+    file = serializers.FileField(use_url=False)
+    thumbnail = serializers.ImageField(use_url=False, read_only=True)
 
     class Meta:
         model = Attachment
@@ -45,6 +48,19 @@ class AttachmentSerializer(serializers.ModelSerializer):
             "id", "thumbnail", "file_type", "original_filename", "mime_type",
             "size_bytes", "version_number", "is_primary", "uploaded_by", "uploaded_at",
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        download_url = reverse("attachment-download", kwargs={"pk": instance.pk})
+        thumbnail_url = f"{download_url}?variant=thumbnail"
+        data["file"] = request.build_absolute_uri(download_url) if request else download_url
+        data["thumbnail"] = None
+        if instance.thumbnail:
+            data["thumbnail"] = (
+                request.build_absolute_uri(thumbnail_url) if request else thumbnail_url
+            )
+        return data
 
     def validate_file(self, value):
         ext = os.path.splitext(value.name)[1].lower()

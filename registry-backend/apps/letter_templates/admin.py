@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.conf import settings
 
 from .models import Letterhead, LetterTemplate
 
@@ -14,3 +15,5 @@ class LetterTemplateAdmin(admin.ModelAdmin):
 class LetterheadAdmin(admin.ModelAdmin):
     list_display = ["name", "department", "created_at"]
     list_filter = ["department"]
+    if settings.VERCEL_BLOB_STORAGE:
+        exclude = ["header_image", "footer_image"]

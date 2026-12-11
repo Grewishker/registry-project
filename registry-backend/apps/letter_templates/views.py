@@ -1,3 +1,6 @@
+import mimetypes
+
+from django.http import FileResponse, Http404
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -74,6 +77,8 @@ class LetterheadViewSet(viewsets.ModelViewSet):
         return None
 
     def get_permissions(self):
+        if self.action == "image":
+            return [permissions.IsAuthenticated()]
         if self.action in ("create", "update", "partial_update", "destroy", "upload"):
             return [permissions.IsAuthenticated(), HasPermissionCode()]
         return [permissions.IsAuthenticated()]
@@ -100,6 +105,25 @@ class LetterheadViewSet(viewsets.ModelViewSet):
         if not letterhead:
             return Response(None)
         return Response(LetterheadSerializer(letterhead, context={"request": request}).data)
+
+    @action(detail=True, methods=["get"])
+    def image(self, request, pk=None):
+        letterhead = self.get_object()
+        variant = request.query_params.get("variant", "header")
+        if variant not in ("header", "footer"):
+            return Response({"detail": "Unknown image variant."}, status=400)
+        stored_file = getattr(letterhead, f"{variant}_image")
+        if not stored_file:
+            raise Http404("Letterhead image not found.")
+
+        filename = stored_file.name.rsplit("/", 1)[-1]
+        response = FileResponse(
+            stored_file.open("rb"),
+            content_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @action(detail=False, methods=["post"], permission_classes=[permissions.IsAuthenticated, HasPermissionCode])
     def upload(self, request):

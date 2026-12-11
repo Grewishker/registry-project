@@ -9,14 +9,19 @@ from pathlib import Path
 
 import environ
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env(DEBUG=(bool, False))
-environ.Env.read_env(BASE_DIR / ".env")
+for env_file in (BASE_DIR / ".env.local", BASE_DIR / ".env"):
+    if env_file.exists():
+        environ.Env.read_env(env_file)
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="insecure-dev-key-change-me")
 DEBUG = env.bool("DEBUG", default=False)
+if not DEBUG and SECRET_KEY == "insecure-dev-key-change-me":
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a unique secret outside development.")
 
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
@@ -97,9 +102,11 @@ ASGI_APPLICATION = "config.asgi.application"
 DATABASES = {
     "default": dj_database_url.parse(
         env("DATABASE_URL", default="sqlite:///" + str(BASE_DIR / "db.sqlite3")),
-        conn_max_age=600,
+        conn_max_age=0 if env.bool("VERCEL", default=False) else 600,
     )
 }
+if env.bool("VERCEL", default=False):
+    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 
 # ─────────────────────────────────────────────────────────────────────
 # Password validation
@@ -129,10 +136,18 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 MEDIA_URL = env("MEDIA_URL", default="/media/")
 MEDIA_ROOT = BASE_DIR / "media"
 
+VERCEL_BLOB_STORAGE = env.bool("VERCEL_BLOB_STORAGE", default=False)
+if VERCEL_BLOB_STORAGE:
+    STORAGES = {
+        "default": {"BACKEND": "config.storage.VercelBlobStorage"},
+        "staticfiles": {"BACKEND": STATICFILES_STORAGE},
+    }
+
 # File upload limits — scans/photos of letters
 DATA_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024  # 25 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 25 * 1024 * 1024
 ALLOWED_ATTACHMENT_EXTENSIONS = [".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff"]
+MAX_ATTACHMENT_SIZE_BYTES = 25 * 1024 * 1024
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -141,6 +156,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ─────────────────────────────────────────────────────────────────────
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:5173"])
 CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)
+SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=not DEBUG)
 
 # ─────────────────────────────────────────────────────────────────────
 # Django REST Framework

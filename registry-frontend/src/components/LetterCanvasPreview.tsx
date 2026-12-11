@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Letterhead, LetterStyle } from "../types";
 import { formatLetterDate } from "../utils/date";
+import { useAuthenticatedImage } from "../hooks/useAuthenticatedImage";
 
 export interface LetterCanvasData {
   letterStyle: LetterStyle;
@@ -65,6 +66,8 @@ export default function LetterCanvasPreview({
   // Track heights of header and footer so we can subtract them from the page height
   const [headerHeight, setHeaderHeight] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
+  const headerImage = useAuthenticatedImage(letterhead?.header_image);
+  const footerImage = useAuthenticatedImage(letterhead?.footer_image);
   const headerRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
 
@@ -86,7 +89,7 @@ export default function LetterCanvasPreview({
   useLayoutEffect(() => {
     if (headerRef.current) setHeaderHeight(headerRef.current.offsetHeight);
     if (footerRef.current) setFooterHeight(footerRef.current.offsetHeight);
-  }, [letterhead]);
+  }, [headerImage, footerImage]);
 
   const pages = useMemo(() => {
     if (!blockHeights) return null;
@@ -124,8 +127,8 @@ export default function LetterCanvasPreview({
 
       {/* Hidden refs to measure header/footer heights */}
       <div style={{ position: "fixed", top: -10000, left: -10000, width: A4_W, visibility: "hidden" }}>
-        <div ref={headerRef}><PageHeader letterhead={letterhead} /></div>
-        <div ref={footerRef}><PageFooter letterhead={letterhead} /></div>
+        <div ref={headerRef}><PageHeader letterhead={letterhead} imageUrl={headerImage} /></div>
+        <div ref={footerRef}><PageFooter letterhead={letterhead} imageUrl={footerImage} /></div>
       </div>
 
       {/* ---- Real pages ---- */}
@@ -152,7 +155,7 @@ export default function LetterCanvasPreview({
                 padding: `${settings.marginY}px ${settings.marginX}px`,
               }}
             >
-              {isFirst && <PageHeader letterhead={letterhead} />}
+              {isFirst && <PageHeader letterhead={letterhead} imageUrl={headerImage} />}
 
               {/* 
                 The content column. 
@@ -171,7 +174,7 @@ export default function LetterCanvasPreview({
                 ))}
               </div>
 
-              {isLast && <PageFooter letterhead={letterhead} />}
+              {isLast && <PageFooter letterhead={letterhead} imageUrl={footerImage} />}
             </div>
             <p className="mt-2 text-[10px] text-gray-400 tabular-nums">
               Page {pageIdx + 1} of {pages.length}
@@ -185,11 +188,12 @@ export default function LetterCanvasPreview({
 
 // ---------------- Sub-renderers ----------------
 
-function PageHeader({ letterhead }: { letterhead?: Letterhead | null }) {
+function PageHeader({ letterhead, imageUrl }: { letterhead?: Letterhead | null; imageUrl: string | null }) {
   if (letterhead?.header_image) {
+    if (!imageUrl) return <div className="w-full min-h-8 shrink-0" />;
     return (
       <img
-        src={letterhead.header_image}
+        src={imageUrl}
         alt="Letterhead header"
         className="block w-full shrink-0"
       />
@@ -202,11 +206,12 @@ function PageHeader({ letterhead }: { letterhead?: Letterhead | null }) {
   );
 }
 
-function PageFooter({ letterhead }: { letterhead?: Letterhead | null }) {
+function PageFooter({ letterhead, imageUrl }: { letterhead?: Letterhead | null; imageUrl: string | null }) {
   if (letterhead?.footer_image) {
+    if (!imageUrl) return <div className="w-full min-h-8 shrink-0" />;
     return (
       <img
-        src={letterhead.footer_image}
+        src={imageUrl}
         alt="Letterhead footer"
         className="block w-full shrink-0"
       />

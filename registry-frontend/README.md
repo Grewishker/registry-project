@@ -63,20 +63,23 @@ finished product, so nothing surprises you later:
 None of these block real day-to-day use — they're the honest list of
 "good enough for Phase 2, worth revisiting later."
 
-## 4. Deploying alongside the backend
+## 4. Deploying on Vercel
 
-- Build: `npm run build` → static files in `dist/`
-- Serve `dist/` from any static host, or point Render's static site
-  service at this repo with build command `npm run build` and publish
-  directory `dist`
-- Set `VITE_API_BASE_URL` to your deployed backend's `/api` URL before
-  building (Vite bakes env vars in at build time, not runtime)
+- Set the Vercel project's Root Directory to `registry-frontend`.
+- Set `VITE_API_BASE_URL` to the deployed Django backend's `/api` URL and
+  `VITE_BLOB_UPLOAD_URL` to `/api/blob-upload`.
+- Set the server-only `REGISTRY_API_URL` to the same backend `/api` URL.
+  Connect a private Vercel Blob store and add its `BLOB_READ_WRITE_TOKEN`
+  to the project. Never expose this token through a `VITE_` variable.
+- See the repository's [Vercel deployment guide](../VERCEL-DEPLOYMENT.md)
+  for the backend, Neon, Blob, and database setup steps.
+- The app includes an installable PWA shell. Install requires HTTPS (or
+  localhost); API responses and uploaded media are deliberately not cached,
+  so registry data still requires a connection to the backend.
 
-## 5. A note on this delivery
+## 5. Local development
 
-Like the backend, this was written directly without a live `npm install`
-in this sandbox (no internet access here to fetch packages). The full
-`src/` was run through TypeScript's compiler in a best-effort offline
-check and came back with no structural errors. Please run `npm install &&
-npm run dev` and flag anything that doesn't work — happy to fix
-immediately.
+Without `VITE_BLOB_UPLOAD_URL`, attachments use the standard multipart
+endpoint and local Django media storage. For testing direct Vercel Blob
+uploads locally, run the app with `vercel dev` and configure the Vercel
+environment variables as described in the deployment guide.

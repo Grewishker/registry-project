@@ -23,6 +23,7 @@ import {
   FaQuestion,
 } from "react-icons/fa";
 import { api } from "../api/axios";
+import { combineImagesToPdf, uploadCorrespondenceAttachment } from "../api/attachments";
 import { InputField } from "../components/InputField";
 import { SelectField } from "../components/SelectField";
 import TextAreaField from "../components/TextAreaField";
@@ -196,19 +197,19 @@ export default function IncomingWizardPage() {
       );
 
       if (uploadMode === "pdf" && pdfFile) {
-        const form = new FormData();
-        form.append("correspondence", String(correspondence.id));
-        form.append("file", pdfFile);
-        await api.post("/correspondence/attachments/", form, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
+        await uploadCorrespondenceAttachment(String(correspondence.id), pdfFile);
       } else if (uploadMode === "images" && imageFiles.length > 0) {
-        const form = new FormData();
-        form.append("correspondence", String(correspondence.id));
-        imageFiles.forEach((img) => form.append("images", img));
-        await api.post("/correspondence/attachments/combine_images/", form, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
+        if (import.meta.env.VITE_BLOB_UPLOAD_URL) {
+          const combinedPdf = await combineImagesToPdf(imageFiles);
+          await uploadCorrespondenceAttachment(String(correspondence.id), combinedPdf);
+        } else {
+          const form = new FormData();
+          form.append("correspondence", String(correspondence.id));
+          imageFiles.forEach((img) => form.append("images", img));
+          await api.post("/correspondence/attachments/combine_images/", form, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
+        }
       }
 
       toast.success(`Logged as ${correspondence.reference_number}`);
